@@ -1,5 +1,5 @@
 /**
- * lines-ai-orchestrator — Railway-deployed AI site generation service.
+ * lines-ai-orchestrator — AI site generation service (Express).
  * Replaces the deleted Supabase edge functions with a long-running Node.js service.
  */
 
@@ -12,7 +12,7 @@ import { repairRouter } from './routes/repair';
 import { checkpointRouter } from './routes/checkpoint';
 import { batchRouter } from './routes/batch';
 
-// Validate env on startup — exits if critical vars are missing
+// Sync env warnings only (no await, no process.exit)
 validateConfig();
 
 const app = express();
@@ -64,10 +64,12 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: message });
 });
 
-const server = app.listen(config.port, () => {
+const port = Number(process.env.PORT) || 3001;
+
+const server = app.listen(port, '0.0.0.0', () => {
   console.log(`[ai-orchestrator] ─────────────────────────────────────`);
   console.log(`[ai-orchestrator] lines-ai-orchestrator v1.0.0 started`);
-  console.log(`[ai-orchestrator] Port:        ${config.port}`);
+  console.log(`[ai-orchestrator] Port:        ${port}`);
   console.log(`[ai-orchestrator] Auth:        ${config.orchestratorSecret ? 'ENABLED' : 'DISABLED (dev mode — set ORCHESTRATOR_SECRET for prod)'}`);
   console.log(`[ai-orchestrator] OpenAI:      ${config.openaiApiKey ? '✓ configured' : '✗ not configured'}`);
   console.log(`[ai-orchestrator] Anthropic:   ${config.anthropicApiKey ? '✓ configured' : '✗ not configured'}`);
@@ -84,21 +86,18 @@ server.timeout = 900_000;
 server.keepAliveTimeout = 910_000;
 server.headersTimeout = 915_000;
 
-// Phase 3: Graceful shutdown — let in-flight requests finish before Railway kills the process
+// Graceful shutdown — drain connections (no process.exit)
 const gracefulShutdown = (signal: string) => {
   console.log(`[ai-orchestrator] ${signal} received — shutting down gracefully (30s drain window)`);
   server.close((err) => {
     if (err) {
       console.error('[ai-orchestrator] shutdown error:', err.message);
-      process.exit(1);
+      return;
     }
     console.log('[ai-orchestrator] shutdown complete');
-    process.exit(0);
   });
-  // Force exit if requests don't drain within 30s (long AGENT runs may still be in-flight)
   setTimeout(() => {
-    console.error('[ai-orchestrator] forced exit after 30s drain window');
-    process.exit(1);
+    console.error('[ai-orchestrator] shutdown drain window elapsed (30s) — stop accepting new work');
   }, 30_000).unref();
 };
 

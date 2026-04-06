@@ -1,6 +1,6 @@
 /**
  * Environment configuration and validation.
- * Call validateConfig() at startup — exits process if critical vars are missing.
+ * Call validateConfig() at startup — logs only; never exits the process.
  */
 
 import * as dotenv from 'dotenv';
@@ -13,9 +13,8 @@ dotenv.config({
 });
 
 export const config = {
-  // Default 3010 avoids clashing with a second Next.js dev server often bound to 3001.
-  // Railway/production sets PORT explicitly.
-  port: parseInt(process.env.PORT ?? '3010', 10),
+  // Cloud Run and other hosts set PORT (e.g. 8080). Local fallback 3001.
+  port: Number(process.env.PORT) || 3001,
   openaiApiKey: process.env.OPENAI_API_KEY ?? '',
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   orchestratorSecret: process.env.ORCHESTRATOR_SECRET ?? '',
@@ -46,6 +45,5 @@ export function validateConfig(): void {
   if (errors.length > 0) {
     console.error('[ai-orchestrator] Configuration errors:');
     for (const e of errors) console.error(`  - ${e}`);
-    process.exit(1);
   }
 }
